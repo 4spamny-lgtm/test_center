@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#2b6cb0">
-<title>English Studio · Test Center 2.0</title>
+<title>Language Studio · Test Center</title>
 <style>
 :root{--ink:#2d3748;--muted:#718096;--line:#e2e8f0;--blue:#2b6cb0;--bg:#f7fafc;--ok:#2f855a;--bad:#c53030;--warn:#b7791f}
 *{box-sizing:border-box}
@@ -85,11 +85,12 @@ body{background:#f3f6fa;color:#253650}.wrap{max-width:980px}.card{box-shadow:0 3
 .english-portal-link svg{width:19px;height:19px;display:block;pointer-events:none}
 .english-portal-heading{display:flex;align-items:center;gap:10px;margin-bottom:4px}
 .english-portal-heading h1{margin-bottom:0}
+.sw-jk{margin:8px 0;padding:8px;border:1px solid var(--line);border-radius:10px;background:#f5f7fb}.sw-jk summary{cursor:pointer;font-size:14px}.sw-jk-row{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}.sw-jk-grid{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px}.sw-jk button{padding:5px 7px;min-width:0;font-size:14px}.sw-jk-grid button{padding:5px 0;font-size:17px;font-weight:400}.sw-jk button.active{background:#e4edf8}.sw-jk p{font-size:12px;color:#718096}@media(max-width:480px){.sw-jk-grid{grid-template-columns:repeat(8,minmax(0,1fr))}}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="english-portal-heading"><a class="english-portal-link" href="/" onclick="saveCur();stopTimer();stopSpeak();" title="통합 메인으로 이동" aria-label="통합 메인으로 이동"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg></a><h1 onclick="goHome()">English Studio <small style="font-size:12px">2.14</small></h1></div>
+  <div class="english-portal-heading"><a class="english-portal-link" href="/" onclick="saveCur();stopTimer();stopSpeak();" title="통합 메인으로 이동" aria-label="통합 메인으로 이동"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg></a><h1 onclick="goHome()">Test Center</h1></div>
   <p class="sub">문장 공방 · Your Take · 쉐도잉에서 공부한 것을 섞어서 봅니다. 힌트 없음, 정답은 제출 후에만.</p>
   <main id="app"></main>
 </div>
@@ -102,23 +103,30 @@ body{background:#f3f6fa;color:#253650}.wrap{max-width:980px}.card{box-shadow:0 3
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const arr = x => Array.isArray(x) ? x : [];
+const STUDY_LANG=['en','ja','es','zh'].includes(new URLSearchParams(location.search).get('lang'))?new URLSearchParams(location.search).get('lang'):'en';
+const LANG_NAME={en:'영어',ja:'일본어',es:'스페인어',zh:'중국어'}[STUDY_LANG];
+const LOCALE={en:'en-US',ja:'ja-JP',es:'es-ES',zh:'zh-CN'}[STUDY_LANG];
+const CJK=STUDY_LANG==='ja'||STUDY_LANG==='zh';
+const storageKey=k=>STUDY_LANG==='en'?k:k.startsWith('yourtake.v1.')&&STUDY_LANG==='ja'?k.replace('yourtake.v1.','yourtake.ja.v1.'):'lang:'+STUDY_LANG+':'+k;
 const ls = {
-  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : (JSON.parse(v) ?? d); } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
-  del(k) { try { localStorage.removeItem(k); } catch (e) {} },
-  keys(prefix) { const out = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(prefix)) out.push(k); } } catch (e) {} return out; }
+  get(k, d) { try { const v = localStorage.getItem(storageKey(k)); return v == null ? d : (JSON.parse(v) ?? d); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(storageKey(k), JSON.stringify(v)); return true; } catch (e) { return false; } },
+  del(k) { try { localStorage.removeItem(storageKey(k)); } catch (e) {} },
+  keys(prefix) { const out = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(storageKey(prefix))) out.push(prefix+k.slice(storageKey(prefix).length)); } } catch (e) {} return out; }
 };
 const DAY = 864e5;
 const TYPE = { recall:'표현 기억', transfer:'상황 응용', speaking:'스피킹(텍스트)', cloze: '빈칸', dict: '받아쓰기', trans: '작문' };
 
 // 굽은 따옴표를 펴고 공백을 한 칸으로
-const tidy = s => String(s ?? '').replace(/[\u2018\u2019\u02BC]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/\s+/g, ' ').trim();
+const tidy = s => (STUDY_LANG==='en'?String(s??''):String(s??'').normalize('NFC')).replace(/[\u2018\u2019\u02BC]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/\s+/g, ' ').trim();
 // 단어 단위로 자르기 (대소문자·문장부호는 채점하지 않음)
 function toks(s) {
+  if(CJK){const text=tidy(s);return Array.from(text.matchAll(/[\p{L}\p{N}]/gu),m=>({raw:m[0],n:m[0].normalize('NFKC').toLowerCase(),s:m.index,e:m.index+m[0].length}));}
+  if(STUDY_LANG==='es')s=String(s??'').normalize('NFC');
   return Array.from(tidy(s).matchAll(/[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*/gu),
     m => ({ raw: m[0], n: m[0].toLowerCase(), s: m.index, e: m.index + m[0].length }));
 }
-const normText = s => toks(s).map(t => t.n).join(' ');
+const normText = s => toks(s).map(t => t.n).join(CJK?'':' ');
 function hash(s) { let h = 5381; s = String(s); for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
 const mmss = n => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
 
@@ -144,7 +152,7 @@ function diff(expected, entered) {
 
 // 작문에서는 철자뿐 아니라 대소문자·문장부호 교정도 표시한다.
 function writingDiff(expected,entered){
- const tokenize=s=>Array.from(tidy(s).matchAll(/[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*|[^\s]/gu),m=>({raw:m[0],s:m.index,e:m.index+m[0].length}));
+ const tokenize=s=>Array.from(tidy(s).matchAll(CJK?/[^\s]/gu:/[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*|[^\s]/gu),m=>({raw:m[0],s:m.index,e:m.index+m[0].length}));
  const a=tokenize(expected),b=tokenize(entered),n=a.length,m=b.length;
  if(n*m>1000000)return {refHtml:esc(expected),mineHtml:esc(entered)};
  const dp=Array.from({length:n+1},()=>new Uint16Array(m+1));
@@ -170,6 +178,10 @@ function wordMatch(p, w) {
   return w.startsWith(stem) && w.length <= p.length + 4;
 }
 function findSpan(phrase, sentence) {
+  if(STUDY_LANG!=='en'){
+    const a=toks(phrase),b=toks(sentence);if(!a.length||a.length>=b.length||/[~～…]/.test(phrase))return null;
+    for(let i=0;i<=b.length-a.length;i++)if(a.every((t,j)=>t.n===b[i+j].n)){const s=b[i].s,e=b[i+a.length-1].e;return {s,e,text:tidy(sentence).slice(s,e),words:CJK?1:a.length};}return null;
+  }
   const P = toks(String(phrase).replace(/~|…|\.{3}/g, ' ')).map(t => t.n), T = toks(sentence);
   if (!P.some(p => !PLACE.has(p)) || T.length < 2) return null;
   let best = null;
@@ -197,7 +209,7 @@ function findSpan(phrase, sentence) {
 /* =========================================================
    설정 · 상태
    ========================================================= */
-let cfg = Object.assign({ n: 15, limit: 0, types: { cloze: true, dict: true, trans: true }, shadowPath: '' }, ls.get('exam.v1.cfg', {}));
+let cfg = Object.assign({ n: 15, limit: 0, types: { cloze: true, dict: true, trans: true }, shadowPath: STUDY_LANG==='en'?'':'/shadowing/' }, ls.get('exam.v1.cfg', {}));
 const ACTIVE_TYPES=['cloze','dict','trans','recall','transfer'];
 const RANGES={auto:'자동 맞춤 출제 (추천)',all:'전체 학습자료',wrong:'오답 중심',new:'미응시 문항'};
 cfg.types=Object.assign({recall:true,transfer:true},cfg.types,{speaking:false});
@@ -214,7 +226,7 @@ const history_ = () => arr(ls.get('exam.v1.history', []));
 
 function shadowBase() {
   let v = (cfg.shadowPath || '').trim();
-  if (!v) return '';
+  if (!v) v='/shadowing/';
   try { if (/^https?:/i.test(v)) v = new URL(v).pathname; } catch (e) {}
   v = v.replace(/index\.html$/i, '');
   if (!v.startsWith('/')) v = '/' + v;
@@ -242,7 +254,7 @@ async function loadShadow(base) {
     else {
       let doc = ls.get('shadow:localdoc:' + vid, null) || (ls.get('shadow:synced:' + vid, null) || {}).doc || null;
       if (!doc && base) {
-        try { const r = await fetch(base + 'videos/' + encodeURIComponent(vid) + '.json', { cache: 'no-cache' }); if (r.ok) doc = await r.json(); } catch (e) {}
+        try { const r = await fetch(base + 'videos/' + (STUDY_LANG==='en'?'':STUDY_LANG+'/') + encodeURIComponent(vid) + '.json', { cache: 'no-cache' }); if (r.ok) doc = await r.json(); } catch (e) {}
       }
       if (doc && Array.isArray(doc.sentences))
         sents = doc.sentences.map((s, i) => ({ text: s.text, start: s.start, ko: (s.tr && s.tr.ko) || (doc.translations && doc.translations.ko && doc.translations.ko[i]) || '' }));
@@ -310,7 +322,7 @@ function buildPool(shadowSents) {
 
   // ---- Your Take
   const fb = ls.get('yourtake.v1.feedback', {}) || {}, rlog = ls.get('yourtake.v1.reviewLog', {}) || {}, plog = ls.get('yourtake.v1.practiceLog', {}) || {};
-  for (const r of arr(ls.get('yourtake.v1.records', []))) {
+  for (const r of (['en','ja'].includes(STUDY_LANG)?arr(ls.get('yourtake.v1.records', [])):[])) {
     const f = r && fb[r.id]; if (!f || typeof f !== 'object') continue;
     const id = r.id;
     const ytw = key => {           // 복습에서 뺀 카드는 0, 아직 못 외운 카드와 오래된 카드는 가중
@@ -351,7 +363,7 @@ function buildPool(shadowSents) {
   for (const s of shadowSents) {
     if (!s.fav || !ls.get('shadow:fav:'+s.vid,{})?.[s.k]) continue;
     const n = toks(s.text).length;
-    if (n < 3 || n > 30) continue;
+    if (STUDY_LANG==='en'?(n<3||n>30):CJK?(n<1||n>150):(n<1||n>40)) continue;
     add({ key: `sh:${s.vid}:${s.k}`, type: 'dict', src: '쉐도잉', studyAt:s.studyAt, q: s.ko || '', en: s.text, w: s.fav ? 2 : 1, back: { app: 'sh', vid: s.vid, k: s.k } });
   }
   const edits=ls.get(EDIT_KEY,{})||{};
@@ -420,7 +432,7 @@ function home() {
   const available=filteredPool(), cnt=t=>available.filter(i=>i.type===t).length; const waiting=pool.filter(i=>{const x=schedule(i,m);return x.status!=='pending'&&!x.ready}).length;
   const typeRow=t=>`<label class="type21"><input type="checkbox" ${cfg.types[t]?'checked':''} ${t==='dict'&&!hasTTS?'disabled':''} onchange="setType('${t}',this.checked)"> ${TYPE[t]} <small>${cnt(t)}</small></label>`;
   $('app').innerHTML=`
-  <div class="top21"><span class="muted">나만의 영어 시험</span><div class="row"><button onclick="help22()">? 사용 안내</button><button onclick="settings21()">⚙ 설정</button></div></div>
+  <div class="top21"><span class="muted">나만의 ${LANG_NAME} 시험</span><div class="row"><button onclick="help22()">? 사용 안내</button><button onclick="settings21()">⚙ 설정</button></div></div>
   ${cur?`<div class="banner between"><div><b>진행 중인 시험</b><div class="muted">${cur.items.length}문항 · 답안 저장됨</div></div><div class="row"><button class="primary" onclick="showQ()">이어서 보기</button><button onclick="dropCur()">버리기</button></div></div>`:''}
   <div class="home23"><div class="card main21"><h2>시험 보기</h2>  <button id="start21" class="primary start21" onclick="start()" ${pool.length?'':'disabled'}>시험 시작 · ${cfg.n}문항</button><p class="muted">현재 범위 ${available.length}개 유형 · 복습 대기 ${waiting}개. 이전 설정은 자동 저장됩니다.</p>
   <div class="options23"><div class="setting"><span>문항 수</span><select onchange="setCfg('n',+this.value);$('start21').textContent='시험 시작 · '+cfg.n+'문항'">${[5,10,15,20,30].map(n=>`<option ${cfg.n===n?'selected':''}>${n}</option>`).join('')}</select></div>
@@ -438,7 +450,7 @@ function home() {
 function mistakes21(){const m=attempts(),n=pool.filter(i=>{const a=m.get(scheduleKey(i));return a&&a.at(-1).score!=null&&a.at(-1).score<.8}).length;const total=reviewKeys27().size;subpage('오답 시험',`<div class="card"><h2>오답 · 주기별 복습 ${total}문항</h2><p>취약 문항 ${n}개 · 복습 기한 도래 ${dueItems().length}개 (중복 제외 후 ${total}개)</p><p class="muted">최근 점수 80% 미만(기한 전에도 재응시 가능) 또는 1·3·7·14·30·60일 복습 기한이 도래한 문항을 함께 출제합니다. 일반 시험의 문항 수와 시간 설정을 사용하며 출처·범위·유형 필터는 적용하지 않습니다.</p><button class="primary" onclick="preset2('Review')" ${total?'':'disabled'}>오답·복습 시험 시작</button></div>`)}
 function history21(){const hist=history_();subpage('시험 기록',`<div class="card"><div class="between"><h2>응시 이력 · ${hist.length}회</h2><button onclick="progressPage()">성취도 · 숙련도</button></div>${hist.map(t=>{const x=summarize(t);return `<div class="hist" onclick="showResult('${esc(t.id)}')"><div><b>${x.pending?'잠정 ':''}${x.pct}점</b><div class="muted">${esc(t.name||'시험')} · ${t.items.length}문항${x.pending?' · 채점 대기 '+x.pending+'개':''}</div></div><span class="muted">${new Date(t.at).toLocaleDateString()}</span></div>`}).join('')||'<p class="muted">아직 시험 기록이 없습니다.</p>'}</div>`)}
 function settings21(){subpage('설정',`<div class="card settings21"><button onclick="bankPage()">문제 은행 · AI 문제 생성 <span>›</span></button><button onclick="backupPage()">백업 · 복원 <span>›</span></button><button onclick="home();document.querySelector('.link21').open=true;document.querySelector('.link21').scrollIntoView()">학습자료 연동 설정 <span>›</span></button></div>`)}
-function help22(){subpage('사용 안내',`<div class="card help22"><h2>처음 사용하기</h2><ol><li>기존 세 앱에서 평소처럼 공부합니다.</li><li>시험센터를 같은 브라우저에서 열고 하단의 학습자료 자동 연동을 펼쳐 문항 수를 확인합니다.</li><li>문항 수·제한시간·문제 유형·출제 범위·출제 출처·받아쓰기 재생 제한을 선택하고 시험 시작을 누릅니다. 이전 설정은 저장됩니다.</li><li>답안을 제출하면 자동 채점 결과를 확인할 수 있습니다. 작문 등은 직접 평가하거나 AI 채점을 이용합니다.</li><li>오답 시험 또는 기존 앱으로 오답 보내기를 이용해 복습합니다.</li></ol><h3>출제 후보 DB 및 앱별 수집 기준</h3><p>홈의 출제 후보 DB에서 자동 연동된 전체 문제를 검색하고 영어·한국어 문장을 바로 확인할 수 있습니다. 각 문장 옆 수정 버튼으로 영어·한국어 문장을 시험센터에서만 수정하거나 원본으로 복원할 수 있습니다. 영어 정답이 바뀌면 복습 주기가 새로 시작될 수 있습니다. 직접 등록한 문제는 설정의 문제 은행에서 관리합니다. 받아쓰기 재생 제한은 1·2·3·5회 또는 무제한입니다.</p>${sourceGuide24(true)}<h3>문제 유형</h3><p><b>빈칸:</b> 저장된 핵심표현·패턴이 예문에서 확인될 때만 해당 표현을 빈칸으로 출제합니다. 일반 문장과 쉐도잉 즐겨찾기는 빈칸으로 출제하지 않습니다.<br><b>받아쓰기:</b> 합성음성을 듣고 문장을 입력합니다.<br><b>작문:</b> 한국어를 영어로 쓰거나 오류를 수정합니다.<br><b>상황 응용:</b> 문제 은행에 등록된 새로운 상황에 답합니다.<br><b>표현 기억:</b> 한국어 뜻을 보고 핵심표현 자체를 입력합니다. 스피킹(텍스트)은 신규 시험에서 숨겼으며 이전 기록은 유지합니다.</p><p class="note">유형 옆 숫자는 출제 가능한 유형별 문항 수입니다. 동일 문장이 여러 유형으로 계산될 수 있습니다. 0이면 해당 유형의 자료가 없는 상태입니다. 보유 문항이 부족하면 설정한 수보다 적게 출제될 수 있습니다.</p><h3>출제 범위와 간격 반복</h3><p><b>자동 맞춤 출제(기본):</b> 미응시 문항과 복습 예정일이 도래한 문항만 출제합니다. 채점 대기 문항과 아직 기한이 되지 않은 문항은 제외합니다.<br><b>전체 학습자료:</b> 복습 기한과 무관하게 모든 후보를 출제합니다.<br><b>오답 중심:</b> 최근 80점 미만 문항을 기한 전에도 다시 풀 수 있습니다.<br><b>미응시 문항:</b> 아직 응시하지 않은 유형만 출제합니다.</p><p>80점 이상을 통과로 보고 연속 통과 1~6회에 따라 1·3·7·14·30·60일 후 다시 출제합니다. 이후 60일 간격을 유지합니다. 80점 미만이면 연속 통과를 초기화하고 1일 후 다시 출제합니다. 기준 시각은 시험 시작 시각입니다. 빈칸·받아쓰기·작문 등 유형마다 별도로 계산하며 기존 시험 기록도 반영합니다. Anki FSRS와 동일한 알고리즘은 아닙니다.</p><p>앱 자료의 등록일이나 학습일로 후보를 제한하지 않습니다. 쉐도잉은 날짜와 관계없이 즐겨찾기한 3~30단어 문장만 가져옵니다. 출제 후보 DB에서 유형별 다음 출제일을 확인할 수 있습니다.</p><h3>쉐도잉 앱 연결</h3><p>쉐도잉 페이지를 열고 주소창의 URL을 복사합니다. 예를 들어 <code>https://계정명.github.io/shadowing/</code>이면 <code>/shadowing/</code> 또는 전체 주소를 입력합니다.</p><p>홈 → 학습자료 자동 연동 → 쉐도잉 앱 경로 → 경로 저장 및 새로고침. 즐겨찾기(★)한 문장만 대상입니다. 퀴즈·타이핑·음성 모드 완료만으로는 출제되지 않습니다.</p><details><summary>자료가 0문항이면?</summary><p>세 앱과 시험센터의 주소가 같은 도메인(프로토콜·호스트·포트 동일)인지, 같은 기기와 브라우저인지 확인하세요. 쉐도잉에서 문장 하나를 즐겨찾기한 후 다시 읽어 보세요. 그래도 0이면 경로와 영상 JSON 파일을 확인하세요. 다른 기기의 기록은 자동 공유되지 않습니다.</p></details><details><summary>AI 채점 및 응용 문제 만들기</summary><p>시험 결과에서 채점 프롬프트를 복사해 ChatGPT 또는 Claude에 붙여넣고 받은 JSON을 채점 결과 입력란에 붙여넣습니다. 일반 작문은 참고 답안과 표현이 달라도 의미와 문법이 맞으면 정답입니다. 최소 수정은 실제 오류만 교정하고 수정 단어를 노란색, 내 답의 오류 단어를 빨간색으로 표시합니다. 표현 개선은 선택 사항으로 감점하지 않으며 참고 표현은 비교용입니다. 이전 AI 채점 결과는 전체 작문 다시 채점 버튼으로 새 기준을 적용할 수 있습니다. 응용 문제는 설정 → 문제 은행에서 AI 출제 프롬프트를 생성하고 결과 JSON을 등록합니다.</p></details><details><summary>시험 기록과 숙련도</summary><p>시험 기록에서 이전 결과와 성취도·숙련도를 확인할 수 있습니다. 미채점 문항이 있으면 점수는 잠정 점수입니다. 숙련도는 시험에서 확인한 성취 수준이며 실제 회화 능력의 공인 평가가 아닙니다.</p></details><details><summary>백업 및 기기 변경</summary><p>설정 → 백업·복원에서 시험센터 JSON 백업을 내려받으세요. 기존 학습 앱 자료는 각 앱에서 별도로 백업해야 합니다.</p></details></div>`)}
+function help22(){subpage('사용 안내',`<div class="card help22"><h2>처음 사용하기</h2><ol><li>현재 언어의 학습 앱에서 평소처럼 공부합니다.</li><li>시험센터를 같은 브라우저에서 열고 하단의 학습자료 자동 연동을 펼쳐 문항 수를 확인합니다.</li><li>문항 수·제한시간·문제 유형·출제 범위·출제 출처·받아쓰기 재생 제한을 선택하고 시험 시작을 누릅니다. 이전 설정은 저장됩니다.</li><li>답안을 제출하면 자동 채점 결과를 확인할 수 있습니다. 작문 등은 직접 평가하거나 AI 채점을 이용합니다.</li><li>오답 시험 또는 기존 앱으로 오답 보내기를 이용해 복습합니다.</li></ol><h3>출제 후보 DB 및 앱별 수집 기준</h3><p>홈의 출제 후보 DB에서 자동 연동된 전체 문제를 검색하고 외국어·한국어 문장을 바로 확인할 수 있습니다. 각 문장 옆 수정 버튼으로 외국어·한국어 문장을 시험센터에서만 수정하거나 원본으로 복원할 수 있습니다. 정답이 바뀌면 복습 주기가 새로 시작될 수 있습니다. 직접 등록한 문제는 설정의 문제 은행에서 관리합니다. 받아쓰기 재생 제한은 1·2·3·5회 또는 무제한입니다.</p>${sourceGuide24(true)}<h3>문제 유형</h3><p><b>빈칸:</b> 저장된 핵심표현·패턴이 예문에서 확인될 때만 해당 표현을 빈칸으로 출제합니다. 일반 문장과 쉐도잉 즐겨찾기는 빈칸으로 출제하지 않습니다.<br><b>받아쓰기:</b> 합성음성을 듣고 문장을 입력합니다.<br><b>작문:</b> 한국어를 학습 언어로 쓰거나 오류를 수정합니다.<br><b>상황 응용:</b> 문제 은행에 등록된 새로운 상황에 답합니다.<br><b>표현 기억:</b> 한국어 뜻을 보고 핵심표현 자체를 입력합니다. 스피킹(텍스트)은 신규 시험에서 숨겼으며 이전 기록은 유지합니다.</p><p class="note">유형 옆 숫자는 출제 가능한 유형별 문항 수입니다. 동일 문장이 여러 유형으로 계산될 수 있습니다. 0이면 해당 유형의 자료가 없는 상태입니다. 보유 문항이 부족하면 설정한 수보다 적게 출제될 수 있습니다.</p><h3>출제 범위와 간격 반복</h3><p><b>자동 맞춤 출제(기본):</b> 미응시 문항과 복습 예정일이 도래한 문항만 출제합니다. 채점 대기 문항과 아직 기한이 되지 않은 문항은 제외합니다.<br><b>전체 학습자료:</b> 복습 기한과 무관하게 모든 후보를 출제합니다.<br><b>오답 중심:</b> 최근 80점 미만 문항을 기한 전에도 다시 풀 수 있습니다.<br><b>미응시 문항:</b> 아직 응시하지 않은 유형만 출제합니다.</p><p>80점 이상을 통과로 보고 연속 통과 1~6회에 따라 1·3·7·14·30·60일 후 다시 출제합니다. 이후 60일 간격을 유지합니다. 80점 미만이면 연속 통과를 초기화하고 1일 후 다시 출제합니다. 기준 시각은 시험 시작 시각입니다. 빈칸·받아쓰기·작문 등 유형마다 별도로 계산하며 기존 시험 기록도 반영합니다. Anki FSRS와 동일한 알고리즘은 아닙니다.</p><p>앱 자료의 등록일이나 학습일로 후보를 제한하지 않습니다. 쉐도잉은 날짜와 관계없이 즐겨찾기한 학습 언어별 적정 길이 문장만 가져옵니다. 출제 후보 DB에서 유형별 다음 출제일을 확인할 수 있습니다.</p><h3>쉐도잉 앱 연결</h3><p>쉐도잉 페이지를 열고 주소창의 URL을 복사합니다. 예를 들어 <code>https://계정명.github.io/shadowing/</code>이면 <code>/shadowing/</code> 또는 전체 주소를 입력합니다.</p><p>홈 → 학습자료 자동 연동 → 쉐도잉 앱 경로 → 경로 저장 및 새로고침. 즐겨찾기(★)한 문장만 대상입니다. 퀴즈·타이핑·음성 모드 완료만으로는 출제되지 않습니다.</p><details><summary>자료가 0문항이면?</summary><p>세 앱과 시험센터의 주소가 같은 도메인(프로토콜·호스트·포트 동일)인지, 같은 기기와 브라우저인지 확인하세요. 쉐도잉에서 문장 하나를 즐겨찾기한 후 다시 읽어 보세요. 그래도 0이면 경로와 영상 JSON 파일을 확인하세요. 다른 기기의 기록은 자동 공유되지 않습니다.</p></details><details><summary>AI 채점 및 응용 문제 만들기</summary><p>시험 결과에서 채점 프롬프트를 복사해 ChatGPT 또는 Claude에 붙여넣고 받은 JSON을 채점 결과 입력란에 붙여넣습니다. 일반 작문은 참고 답안과 표현이 달라도 의미와 문법이 맞으면 정답입니다. 최소 수정은 실제 오류만 교정하고 수정 단어를 노란색, 내 답의 오류 단어를 빨간색으로 표시합니다. 표현 개선은 선택 사항으로 감점하지 않으며 참고 표현은 비교용입니다. 이전 AI 채점 결과는 전체 작문 다시 채점 버튼으로 새 기준을 적용할 수 있습니다. 응용 문제는 설정 → 문제 은행에서 AI 출제 프롬프트를 생성하고 결과 JSON을 등록합니다.</p></details><details><summary>시험 기록과 숙련도</summary><p>시험 기록에서 이전 결과와 성취도·숙련도를 확인할 수 있습니다. 미채점 문항이 있으면 점수는 잠정 점수입니다. 숙련도는 시험에서 확인한 성취 수준이며 실제 회화 능력의 공인 평가가 아닙니다.</p></details><details><summary>백업 및 기기 변경</summary><p>설정 → 백업·복원에서 시험센터 JSON 백업을 내려받으세요. 기존 학습 앱 자료는 각 앱에서 별도로 백업해야 합니다.</p></details></div>`)}
 function setCfg(k, v) { cfg[k] = v; saveCfg(); }
 function setType(t, on) { cfg.types[t] = on; saveCfg(); }
 function saveShadowPath() { cfg.shadowPath = $('shadowPath').value.trim(); saveCfg(); init(); }
@@ -476,8 +488,8 @@ function showQ() {
       <div class="row" style="margin:10px 0 12px"><button class="primary" onclick="play()">🔊 듣기</button><span class="muted" id="plays">재생 ${it.plays || 0}회</span></div>
       <textarea id="ans" placeholder="들은 문장을 입력하세요" autocomplete="off" autocapitalize="off" spellcheck="false" oninput="setAns(this.value)">${esc(it.ans)}</textarea>`;
   } else {
-    body = `<div class="q-label">${it.kind === 'fix' ? '다음 문장을 바르게 고쳐 쓰세요' : it.type==='speaking'?'소리 내어 답한 뒤 발화 내용을 입력하세요 (발음 평가는 하지 않음)':it.type==='transfer'?'새로운 상황에서 영어로 답하세요':it.type==='recall'?'핵심표현을 영어로 쓰세요':'영어로 쓰세요'}</div><p class="q-ko">${esc(it.q)}</p>
-      <textarea id="ans" placeholder="Write in English…" autocomplete="off" autocapitalize="off" spellcheck="false" oninput="setAns(this.value)">${esc(it.ans)}</textarea>`;
+    body = `<div class="q-label">${it.kind === 'fix' ? '다음 문장을 바르게 고쳐 쓰세요' : it.type==='speaking'?'소리 내어 답한 뒤 발화 내용을 입력하세요 (발음 평가는 하지 않음)':it.type==='transfer'?'새로운 상황에서 '+LANG_NAME+'로 답하세요':it.type==='recall'?'핵심표현을 '+LANG_NAME+'로 쓰세요':LANG_NAME+'로 쓰세요'}</div><p class="q-ko">${esc(it.q)}</p>
+      <textarea id="ans" placeholder="${LANG_NAME} 답안을 입력하세요." autocomplete="off" autocapitalize="off" spellcheck="false" oninput="setAns(this.value)">${esc(it.ans)}</textarea>`;
   }
   $('app').innerHTML = `<div class="card">
     <div class="between"><span><b>${t.pos + 1} / ${n}</b> &nbsp;<span class="chip">${TYPE[it.type]}</span></span><span class="muted" id="clock"></span></div>
@@ -487,9 +499,33 @@ function showQ() {
     <div class="between" style="margin-top:14px"><button onclick="move(-1)" ${t.pos ? '' : 'disabled'}>◀ 이전</button>
       <div class="row">${lastQ ? '' : '<button onclick="submit(false)">제출</button>'}<button class="primary" onclick="${lastQ ? 'submit(false)' : 'move(1)'}">${lastQ ? '제출하기' : '다음 ▶'}</button></div></div>
   </div>`;
+  attachJapaneseKeyboard();
   startTimer();
   if (matchMedia('(hover:hover) and (pointer:fine)').matches && $('ans')) { const a = $('ans'); a.focus(); a.setSelectionRange(a.value.length, a.value.length); }
 }
+function attachJapaneseKeyboard(){
+ if(STUDY_LANG!=='ja')return;const a=$('ans');if(!a)return; a.lang='ja'; a.placeholder='일본어 문장을 입력하세요.'; a.autocapitalize='off'; a.spellcheck=false;
+ const baseDict={"わたし":["私"],"にほん":["日本"],"にほんご":["日本語"],"かんこく":["韓国"],"きょう":["今日"],"がっこう":["学校"],"たべる":["食べる"],"いく":["行く"],"あさごはん":["朝ご飯"],"ひるごはん":["昼ご飯"],"ばんごはん":["晩ご飯"],"つくえ":["机"],"いす":["椅子"],"まど":["窓"],"へや":["部屋"],"いえ":["家"],"にわ":["庭"],"みち":["道"],"みせ":["店"],"てがみ":["手紙"],"しんぶん":["新聞"],"ほん":["本"],"えんぴつ":["鉛筆"],"とけい":["時計"],"くつ":["靴"],"かさ":["傘"],"ふく":["服"],"さかな":["魚"],"にく":["肉"],"たまご":["卵"],"いぬ":["犬"],"ねこ":["猫"],"やま":["山"],"うみ":["海"],"はな":["花"],"はる":["春"],"なつ":["夏"],"ふゆ":["冬"],"うけつけ":["受付"],"あんない":["案内"],"こうじょう":["工場"],"きんじょ":["近所"],"こうつう":["交通"],"じこ":["事故"],"じしん":["地震"],"たいふう":["台風"],"きせつ":["季節"],"おんど":["温度"],"くうき":["空気"],"ぶんか":["文化"],"しゅうかん":["習慣"],"ようじ":["用事"],"つごう":["都合"],"るす":["留守"],"とちゅう":["途中"],"ふつう":["普通"],"とくべつ":["特別"],"あんぜん":["安全"],"きけん":["危険"],"むりょう":["無料"],"こしょう":["故障"],"しゅっぱつ":["出発"],"とうちゃく":["到着"],"のりかえ":["乗り換え"],"とどける":["届ける"],"ひろう":["拾う"],"なおす":["直す"],"くらべる":["比べる"],"えいきょう":["影響"],"かんきょう":["環境"],"じょうきょう":["状況"],"かだい":["課題"],"げんいん":["原因"],"けっか":["結果"],"もくてき":["目的"],"ほうほう":["方法"],"じょうけん":["条件"],"せいど":["制度"],"ちいき":["地域"],"しゃかい":["社会"],"けいざい":["経済"],"きぎょう":["企業"],"ぎじゅつ":["技術"],"しりょう":["資料"],"じょうほう":["情報"],"はんだん":["判断"],"ていあん":["提案"],"かいぜん":["改善"],"たいおう":["対応"],"きょうりょく":["協力"],"せきにん":["責任"],"じっし":["実施"],"さんか":["参加"],"ぞうか":["増加"],"げんしょう":["減少"],"ひかく":["比較"],"いじ":["維持"],"かいけつ":["解決"]};
+ const hira=t=>t.normalize('NFKC').replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96));
+ const dict=new Map();
+ function add(j,r){if(!j||!r||!/[一-龯々]/.test(j))return;let k=hira(r),v=dict.get(k)||[];if(!v.includes(j))v.push(j);dict.set(k,v);}
+ for(const [r,words] of Object.entries(baseDict))for(const w of words)add(w,r);
+
+ function refreshDict(){}
+ const box=document.createElement('details');box.className='sw-jk';box.open=false;box.innerHTML='<summary>가상키보드 · 일본어 입력</summary><div class="sw-jk-row"></div><div class="sw-jk-grid"></div><div class="sw-jk-row"></div><div class="sw-jk-row"></div><p aria-live="polite"></p>';a.after(box);box.open=false;
+ const [tabs,grid,tools,candidates,help]=box.children.length===6?Array.from(box.children).slice(1):[];
+ let mode='hira',pos=0,end=0,composing=false;
+ function capture(){pos=a.selectionStart??a.value.length;end=a.selectionEnd??pos;}
+ const reset=()=>{pos=end=a.value.length;candidates.replaceChildren();help.textContent='가나 입력 후 한자 변환을 선택하세요.';};
+ for(const ev of ['focus','click','keyup','select','input'])a.addEventListener(ev,capture);
+ a.addEventListener('compositionstart',()=>composing=true);a.addEventListener('compositionend',()=>{composing=false;capture();});
+ function button(root,t,fn,active=false){let b=document.createElement('button');b.type='button';b.textContent=t;if(active)b.classList.add('active');b.addEventListener('pointerdown',e=>e.preventDefault());b.onclick=()=>{if(!a.disabled&&!a.readOnly&&!composing)fn();};root.append(b);}
+ function replace(t,start=pos,stop=end){if(a.disabled||composing)return;start=Math.min(start,a.value.length);stop=Math.min(stop,a.value.length);a.value=a.value.slice(0,start)+t+a.value.slice(stop);pos=end=start+t.length;a.setSelectionRange(pos,end);candidates.replaceChildren();help.textContent='';a.dispatchEvent(new Event('input',{bubbles:true}));}
+ function convert(){refreshDict();candidates.replaceChildren();let finish=Math.min(end,a.value.length),st=Math.min(pos,finish),text=a.value.slice(st,finish);if(st===finish){let m=a.value.slice(0,finish).match(/[ぁ-ゖァ-ヺー]+$/u);if(!m){help.textContent='가나를 입력하거나 변환할 범위를 선택하세요.';return;}text=m[0];st=finish-text.length;}let words=dict.get(hira(text))||[];if(!words.length&&pos===end){for(let i=1;i<text.length;i++){let v=dict.get(hira(text.slice(i)));if(v?.length){words=v;st+=i;break;}}}if(!words.length){help.textContent='변환 후보가 없습니다. 기기의 일본어 입력기를 이용하세요.';return;}help.textContent='변환 후보를 선택하세요.';for(const w of words)button(candidates,w,()=>replace(w,st,finish));}
+ function draw(){for(const el of [tabs,grid,tools,candidates])el.replaceChildren();for(const [m,t] of [['hira','ひらがな'],['kata','カタカナ'],['abc','ABC / 로마자']])button(tabs,t,()=>{mode=m;draw();},mode===m);let chars=mode==='abc'?[...'abcdefghijklmnopqrstuvwxyz0123456789-']:[...'あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをんがぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽぁぃぅぇぉっゃゅょゔー、。！？'];if(mode==='kata')chars=chars.map(c=>c.replace(/[ぁ-ゖ]/g,x=>String.fromCharCode(x.charCodeAt(0)+96)));for(const c of chars)button(grid,c,()=>replace(c));button(tools,'공백',()=>replace(' '));button(tools,'⌫ 지우기',()=>replace('',pos===end?Math.max(0,pos-1):pos,end));button(tools,'←',()=>{pos=end=Math.max(0,pos-1);a.setSelectionRange(pos,end);});button(tools,'→',()=>{pos=end=Math.min(a.value.length,end+1);a.setSelectionRange(pos,end);});button(tools,'한자 변환',convert);help.textContent='가나 입력 후 한자 변환을 선택하세요. 내장 단어장 기반 변환입니다.';}
+ draw();capture();
+}
+
 function setAns(v) { if (cur) { cur.items[cur.pos].ans = v; saveCur(); } }
 function move(d) { if (!cur) return; const p = cur.pos + d; if (p < 0 || p >= cur.items.length) return; jump(p); }
 function jump(k) { if (!cur) return; stopSpeak(); cur.pos = k; saveCur(); showQ(); }
@@ -498,7 +534,7 @@ function play() {
   const it = cur.items[cur.pos];
   if(cfg.plays && it.plays>=cfg.plays) return alert('설정한 재생 횟수를 모두 사용했습니다.');
   stopSpeak();
-  const u = new SpeechSynthesisUtterance(it.en); u.lang = 'en-US'; u.rate = 0.9;
+  const u = new SpeechSynthesisUtterance(CJK?it.en.replace(/\s+/g,''):it.en); u.lang = LOCALE; u.rate = 0.9;
   speechSynthesis.speak(u);
   it.plays = (it.plays || 0) + 1; saveCur();
   if ($('plays')) $('plays').textContent = `재생 ${it.plays}회`;
@@ -532,7 +568,7 @@ function submit(auto) {
     if (it.type === 'cloze') it.score = a && normText(a) === normText(it.span.text) ? 1 : 0;
     else if (it.type === 'dict') it.score = werScore(it.en,a);
     else if(it.type==='recall') it.score=a && [it.en,...arr(it.alternatives)].some(x=>normText(x)===normText(a))?1:0;
-    else if(it.type==='trans' && a && [it.en,...arr(it.alternatives)].some(x=>tidy(x)===a)) it.score=1;
+    else if(it.type==='trans' && a && [it.en,...arr(it.alternatives)].some(x=>(STUDY_LANG==='en'?tidy(x)===a:normText(x)===normText(a)))) it.score=1;
     else it.score = a ? null : 0;       // 작문: 쓴 답은 채점 대기, 빈 답은 0점
   }
   const hist = history_(); hist.unshift(t); ls.set('exam.v1.history', hist);
@@ -638,7 +674,7 @@ function removeTest(id) {
 /* ---------- 작문 AI 채점: 프롬프트 복사 → JSON 붙여넣기 ---------- */
 function buildPrompt(t, all=false) {
   const rows = t.items.map((it, k) => ({ it, n: k + 1 })).filter(x => isOpen(x.it) && tidy(x.it.ans) && (all || x.it.by !== 'ai'));
-  return `너는 영어 시험 채점자다. 상황 응용은 과제 충족과 자연스러움을, 스피킹은 입력된 텍스트만 평가하며 발음은 평가하지 않는다. 아래 문항을 채점해라.
+  return `너는 ${LANG_NAME} 시험 채점자다. ${LANG_NAME}의 문법·표기 특성을 고려하라. ${STUDY_LANG==='ja'?'조사, 활용, 경어, 한자와 가나의 자연스러운 표기 차이를 고려한다.':STUDY_LANG==='zh'?'어순, 양사, 보어, 상 표지를 고려한다.':STUDY_LANG==='es'?'성·수 일치, 동사 활용, 악센트를 고려한다.':''} 상황 응용은 과제 충족과 자연스러움을, 스피킹은 입력된 텍스트만 평가하며 발음은 평가하지 않는다. 아래 문항을 채점해라.
 
 [기준]
 - O: 원문의 의미와 의도를 정확하게 전달하고 문법·철자가 정확하며 자연스럽다. 참고 답안과 어휘, 어순, 문장 구조가 달라도 정답으로 인정한다.
@@ -706,7 +742,7 @@ function importGrades(id) {
    - Your Take: 해당 복습 카드를 '지금 복습'으로 되돌림
    - 쉐도잉: 문장을 즐겨찾기(★)에 추가
    ========================================================= */
-const swNorm = s => String(s || '').toLowerCase().replace(/[“”"'’.,!?;:()\-—]/g, ' ').replace(/\s+/g, ' ').trim();
+const swNorm = s => STUDY_LANG!=='en'?normText(s):String(s || '').toLowerCase().replace(/[“”"'’.,!?;:()\-—]/g, ' ').replace(/\s+/g, ' ').trim();
 function sendBack(id) {
   const t0 = history_().find(x => x.id === id); if (!t0) return;
   const pickWrong = t => t.items.filter(returnable);
@@ -728,7 +764,10 @@ function sendBack(id) {
     if (yt.length) {
       const rl = ls.get('yourtake.v1.reviewLog', {}) || {};
       for (const i of yt) rl[i.back.rkey] = Object.assign({}, rl[i.back.rkey], { stage: 0, due: Date.now(), updated: Date.now() });
-      if(ls.set('yourtake.v1.reviewLog', rl)) yt.forEach(i=>i.sent=true);
+      if(ls.set('yourtake.v1.reviewLog', rl)) {
+        if(STUDY_LANG==='ja'){const sl=ls.get('yourtake.v1.srsLog',{})||{};for(const i of yt){const m=i.back.rkey.match(/^(.*):([ec]):(\d+)$/);if(m){const k=m[2]+'|'+m[1]+'|'+m[3];sl[k]={...sl[k],due:Date.now(),interval:0,known:false,updated:Date.now()};}}if(!ls.set('yourtake.v1.srsLog',sl))return;}
+        yt.forEach(i=>i.sent=true);
+      }
     }
     const sh = wrong.filter(i => i.back && i.back.app === 'sh');
     for (const i of sh) { const key = 'shadow:fav:' + i.back.vid, f = ls.get(key, {}) || {}; f[i.back.k] = 1; if(ls.set(key, f)) i.sent=true; }
@@ -765,28 +804,28 @@ async function preset2(mode){if(cur&&!confirm('진행 중 시험을 버리고 �
 function scheduleLabel(x){return x.status==='pending'?'채점 대기':x.status==='new'?'미응시 · 출제 가능':`${x.streak}회 연속 통과 · ${x.ready?'복습 가능':'다음 '+new Date(x.due).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}`;}
 
 function subpage(title,html){stopTimer();stopSpeak();$('app').innerHTML=`<div class="nav2"><button onclick="home()">← 홈</button></div><h2>${title}</h2>${html}`;window.scrollTo(0,0)}
-function bankPage(){subpage('Question Bank',`<div class="card"><h2>직접 등록 / JSON 가져오기</h2><p class="muted">유형: recall(표현 기억), writing(작문), listening(받아쓰기), transfer(응용). 기존 스피킹 문제는 보존되지만 신규 시험에는 출제하지 않습니다. AI 생성 문제도 같은 형식으로 등록합니다.</p><textarea id="bankRaw" placeholder='[{"type":"transfer","prompt":"상황을 영어로 설명하세요","answer":"예시 답안","expression":"take for granted"}]'></textarea><div class="row"><input type="file" id="bankFile" accept=".json,.txt"><button class="primary" onclick="importBank()">등록</button><button onclick="makePrompt()">AI 출제 프롬프트 복사</button><button onclick="sampleBank()">샘플 추가</button></div><p class="muted">AI에 학습 예문이 전달됩니다. 개인 정보가 포함된 경우 복사 전에 확인하세요.</p></div><div class="card"><h2>독립 문제 ${bankItems().length}개</h2>${bankItems().map(i=>`<div class="item"><b>${esc(TYPE[i.type])}</b> · ${esc(i.src)}<p>${esc(i.q||i.en)}</p><button class="mini" onclick="deleteBank('${i.key}')">삭제</button></div>`).join('')||'등록된 문제가 없습니다.'}</div>`)}
-function addBank(raw){let a=bankItems(),seen=new Set(a.map(i=>i.type+'|'+normText(i.q)+'|'+normText(i.en))),added=0,skipped=0;for(const x of raw){if(!x||typeof x!=='object'){skipped++;continue}const type=({recall:'recall',writing:'trans',trans:'trans',listening:'dict',dict:'dict',transfer:'transfer',})[x.type],q=tidy(x.prompt??x.q??x.ko),en=tidy(x.answer??x.en),expression=tidy(x.expression);if(!type||(type!=='dict'&&!q)||(!['speaking','transfer'].includes(type)&&!en)||q.length>2000||en.length>2000){skipped++;continue}const k=type+'|'+normText(q)+'|'+normText(en);if(seen.has(k)){skipped++;continue}seen.add(k);a.push({key:'bank:'+hash(k),type,q,en,expression,group:expression?'bank:e:'+hash(normText(expression)):'',src:x.source==='AI 문제'?'AI 문제':'직접 등록',alternatives:arr(x.alternatives).filter(v=>typeof v==='string'),w:1});added++}if(!ls.set(BANK,a))throw Error('저장 실패');pool=buildPool(shadowInfo.sents);alert(`${added}개 등록 · ${skipped}개 제외`);bankPage()}
-async function importBank(){try{const f=$('bankFile').files[0],j=parseJson(f?await f.text():$('bankRaw').value),a=Array.isArray(j)?j:j?.questions||j?.bank;if(!Array.isArray(a))throw Error('JSON 배열 또는 questions 배열이 필요합니다.');addBank(a)}catch(e){alert(e.message)}}
+function bankPage(){subpage('Question Bank',`<div class="card"><h2>직접 등록 / JSON 가져오기</h2><p class="muted">유형: recall(표현 기억), writing(작문), listening(받아쓰기), transfer(응용). 기존 스피킹 문제는 보존되지만 신규 시험에는 출제하지 않습니다. AI 생성 문제도 같은 형식으로 등록합니다.</p><textarea id="bankRaw" placeholder='[{"type":"transfer","prompt":"상황을 학습 언어로 설명하세요","answer":"예시 답안","expression":""}]'></textarea><div class="row"><input type="file" id="bankFile" accept=".json,.txt"><button class="primary" onclick="importBank()">등록</button><button onclick="makePrompt()">AI 출제 프롬프트 복사</button><button onclick="sampleBank()">샘플 추가</button></div><p class="muted">AI에 학습 예문이 전달됩니다. 개인 정보가 포함된 경우 복사 전에 확인하세요.</p></div><div class="card"><h2>독립 문제 ${bankItems().length}개</h2>${bankItems().map(i=>`<div class="item"><b>${esc(TYPE[i.type])}</b> · ${esc(i.src)}<p>${esc(i.q||i.en)}</p><button class="mini" onclick="deleteBank('${i.key}')">삭제</button></div>`).join('')||'등록된 문제가 없습니다.'}</div>`)}
+function addBank(raw){let a=bankItems(),seen=new Set(a.map(i=>i.type+'|'+normText(i.q)+'|'+normText(i.en))),added=0,skipped=0;for(const x of raw){if(!x||typeof x!=='object'){skipped++;continue}const type=({recall:'recall',writing:'trans',trans:'trans',listening:'dict',dict:'dict',transfer:'transfer',})[x.type],q=tidy(x.prompt??x.q??x.ko),en=tidy(x.answer??x.en),expression=tidy(x.expression);if((x.lang&&x.lang!==STUDY_LANG)||!type||(type!=='dict'&&!q)||(!['speaking','transfer'].includes(type)&&!en)||q.length>2000||en.length>2000){skipped++;continue}const k=type+'|'+normText(q)+'|'+normText(en);if(seen.has(k)){skipped++;continue}seen.add(k);a.push({key:'bank:'+hash(k),type,q,en,expression,group:expression?'bank:e:'+hash(normText(expression)):'',src:x.source==='AI 문제'?'AI 문제':'직접 등록',alternatives:arr(x.alternatives).filter(v=>typeof v==='string'),w:1});added++}if(!ls.set(BANK,a))throw Error('저장 실패');pool=buildPool(shadowInfo.sents);alert(`${added}개 등록 · ${skipped}개 제외`);bankPage()}
+async function importBank(){try{const f=$('bankFile').files[0],j=parseJson(f?await f.text():$('bankRaw').value),a=Array.isArray(j)?j:j?.questions||j?.bank;if(!Array.isArray(a))throw Error('JSON 배열 또는 questions 배열이 필요합니다.');if((j.lang&&j.lang!==STUDY_LANG)||a.some(x=>x?.lang&&x.lang!==STUDY_LANG))throw Error('⚠️ 학습 언어가 일치하지 않습니다.');if(STUDY_LANG!=='en'&&!confirm(LANG_NAME+' 학습방에 문제를 등록합니다. 답안의 언어가 일치하는지 확인해 주세요.'))return;addBank(a)}catch(e){alert(e.message)}}
 function deleteBank(key){if(confirm('이 문제를 문제 은행에서 삭제할까요? 시험 기록은 유지됩니다.')){if(!ls.set(BANK,bankItems().filter(i=>i.key!==key)))return alert('저장 실패');pool=buildPool(shadowInfo.sents);bankPage()}}
-function sampleBank(){addBank([{type:'recall',prompt:'~을 당연하게 여기다',answer:'take for granted',alternatives:['take something for granted'],expression:'take for granted'},{type:'transfer',prompt:'동료가 재택근무의 장점만 강조합니다. 완곡하게 반대하세요.',answer:"I wouldn't go so far as to say that working from home is always better.",expression:"I wouldn't go so far as to say"},{type:'listening',prompt:'',answer:'We need to look at the bigger picture.'}])}
-async function makePrompt(){const data=pool.filter(i=>i.en).sort((a,b)=>weight(b)-weight(a)).slice(0,20).map(i=>({expression:i.expression||'',example:i.en}));const text='다음 학습 표현을 새로운 상황에서 사용할 수 있는 영어 시험 문제 10개를 만들어 줘. 기존 예문 그대로 반복하지 말고 상황 응용(transfer), 표현 기억(recall), 영작(writing)을 섞어 줘. JSON 배열만 출력. 각 객체는 type,prompt,answer,expression,alternatives,source 필드 사용. source는 AI 문제. 표현이 없는 예문에서는 핵심표현 추출.\n'+JSON.stringify(data);try{await navigator.clipboard.writeText(text);alert('출제 프롬프트 복사 완료')}catch{$('bankRaw').value=text;alert('복사할 프롬프트를 입력칸에 표시했습니다.')}}
+function sampleBank(){if(STUDY_LANG!=='en'){const a={ja:['ありがとうございます。','駅はどこですか。'],zh:['谢谢。','车站在哪里？'],es:['Muchas gracias.','¿Dónde está la estación?']}[STUDY_LANG];return addBank([{type:'recall',prompt:'감사합니다.',answer:a[0]},{type:'writing',prompt:'역은 어디에 있나요?',answer:a[1]},{type:'listening',prompt:'',answer:a[1]}]);}addBank([{type:'recall',prompt:'~을 당연하게 여기다',answer:'take for granted',alternatives:['take something for granted'],expression:'take for granted'},{type:'transfer',prompt:'동료가 재택근무의 장점만 강조합니다. 완곡하게 반대하세요.',answer:"I wouldn't go so far as to say that working from home is always better.",expression:"I wouldn't go so far as to say"},{type:'listening',prompt:'',answer:'We need to look at the bigger picture.'}])}
+async function makePrompt(){const data=pool.filter(i=>i.en).sort((a,b)=>weight(b)-weight(a)).slice(0,20).map(i=>({expression:i.expression||'',example:i.en}));const text='다음 학습 표현을 새로운 상황에서 사용할 수 있는 '+LANG_NAME+' 시험 문제 10개를 만들어 줘. 기존 예문 그대로 반복하지 말고 상황 응용(transfer), 표현 기억(recall), 작문(writing)을 섞어 줘. JSON 배열만 출력. 각 객체는 type,prompt,answer,expression,alternatives,source 필드 사용. source는 AI 문제. lang 필드에는 '+STUDY_LANG+'를 입력. 표현이 없는 예문에서는 핵심표현 추출.\n'+JSON.stringify(data);try{await navigator.clipboard.writeText(text);alert('출제 프롬프트 복사 완료')}catch{$('bankRaw').value=text;alert('복사할 프롬프트를 입력칸에 표시했습니다.')}}
 function masteryRows(){const map=new Map();for(const i of pool)if(i.expression){const k=normText(i.expression);if(!map.has(k))map.set(k,{expression:i.expression,items:new Set(),scores:[0,0,0,0,0]});map.get(k).items.add(i.key)}for(const t of history_())for(const i of t.items){const k=normText(i.expression);if(!k||i.score==null)continue;if(!map.has(k))map.set(k,{expression:i.expression,items:new Set(),scores:[0,0,0,0,0]});const x=map.get(k),level={cloze:1,recall:1,trans:2,transfer:3,speaking:4,dict:0}[i.type];if(level!=null&&i.score>=.8)x.scores[level]++}return [...map.values()].map(x=>({...x,level:x.scores[3]?4:x.scores[2]?3:x.scores[1]?2:x.scores[0]?1:0,spoken:x.scores[4]>0})).sort((a,b)=>a.level-b.level||a.expression.localeCompare(b.expression))}
 function progressPage(){const all=history_(),done=all.filter(t=>!summarize(t).pending),m=masteryRows(),avg=done.length?Math.round(done.reduce((a,t)=>a+summarize(t).pct,0)/done.length):'–';subpage('My Progress',`<div class="card"><div class="stats"><div><b>${all.length}</b><span>전체 시험</span></div><div><b>${avg}</b><span>채점 완료 평균</span></div><div><b>${m.filter(x=>x.level>=4).length}</b><span>응용 통과 표현</span></div></div><h2 style="margin-top:18px">최근 완료 시험 추이</h2>${done.slice(0,12).reverse().map(t=>`<div class="between"><span class="muted">${new Date(t.at).toLocaleDateString()} · ${esc(t.name||'시험')}</span><b>${summarize(t).pct}점</b></div><div class="bar"><i style="width:${summarize(t).pct}%"></i></div>`).join('')||'<p class="muted">채점이 완료된 시험이 없습니다.</p>'}</div><div class="card"><h2>영역별 누적 성취도</h2>${Object.keys(TYPE).map(k=>{const a=all.flatMap(t=>t.items).filter(i=>i.type===k&&i.score!=null),v=a.length?Math.round(a.reduce((s,i)=>s+i.score,0)/a.length*100):0;return `<div class="between"><span>${TYPE[k]} (${a.length})</span><b>${a.length?v+'%':'–'}</b></div><div class="bar"><i style="width:${v}%"></i></div>`}).join('')}</div><div class="card"><h2>Expression Mastery · ${m.length}개</h2><p class="muted">0 미평가 · 1 듣기 · 2 기억 · 3 문장 구성 · 4 상황 응용. 과거 80% 이상 성적의 최고 확인 단계이며, 자유 발화는 텍스트 평가만 별도 표시합니다. 실제 회화 숙달 인증은 아닙니다.</p><input type="text" placeholder="표현 검색" oninput="filterMastery(this.value)"><div class="scroll2"><table class="table2"><thead><tr><th>핵심표현</th><th>확인 단계</th><th>발화 텍스트</th></tr></thead><tbody id="masterRows">${m.map(x=>`<tr><td>${esc(x.expression)}</td><td>${x.level}/4</td><td>${x.spoken?'통과':'–'}</td></tr>`).join('')}</tbody></table></div></div>`)}
 function filterMastery(v){$('masterRows').querySelectorAll('tr').forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(v.toLowerCase()))}
 function backupPage(){subpage('Backup & Settings',`<div class="card"><h2>시험센터 데이터 백업</h2><p>기존 학습 앱 데이터는 포함하지 않습니다. 브라우저나 기기를 바꾸기 전에 백업하세요.</p><button class="primary" onclick="downloadBackup()">JSON 백업 다운로드</button><p>복원은 시험센터의 현재 기록을 교체합니다.</p><input id="restoreFile" type="file" accept=".json"><button onclick="restoreBackup()">복원</button></div><div class="card"><h2>연동 안내</h2><p>세 앱과 동일한 GitHub Pages 출처, 동일 브라우저에서 실행해야 자동 연동됩니다. 쉐도잉 경로는 홈의 학습자료 자동 연동을 펼쳐 지정하세요. 출제 범위는 홈에서 선택하며 최근 범위는 확인 가능한 자료 날짜를 기준으로 합니다.</p><p>듣기는 합성음성입니다. 기존 스피킹 기록은 보존하지만 신규 출제하지 않습니다.</p></div>`)}
-function downloadBackup(){const keys=['exam.v1.cfg','exam.v1.current','exam.v1.history','exam.v1.items',BANK,EDIT_KEY],data=Object.fromEntries(keys.map(k=>[k,ls.get(k,null)])),u=URL.createObjectURL(new Blob([JSON.stringify({version:2,data},null,2)],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='english-studio-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
-async function restoreBackup(){try{const f=$('restoreFile').files[0];if(!f)throw Error('파일을 선택하세요.');const j=JSON.parse(await f.text()),d=j.data;const validItem=i=>i&&typeof i.key==='string'&&Object.hasOwn(TYPE,i.type)&&typeof i.q==='string'&&typeof i.en==='string'&&(i.type!=='cloze'||i.span&&Number.isInteger(i.span.s)&&Number.isInteger(i.span.e)&&typeof i.span.text==='string'&&Number.isInteger(i.span.words)&&i.span.words>0&&i.span.words<500);const validTest=t=>t&&typeof t.id==='string'&&/^[a-z0-9]+$/i.test(t.id)&&Number.isFinite(t.at)&&Array.isArray(t.items)&&t.items.length&&t.items.every(i=>validItem(i)&&typeof i.ans==='string'&&(i.score==null||Number.isFinite(i.score)&&i.score>=0&&i.score<=1));if(j.version!==2||!d||!arr(d['exam.v1.history']).every(validTest)||!Array.isArray(d['exam.v1.history'])||!Array.isArray(d[BANK])||!d[BANK].every(i=>validItem(i)&&/^bank:[a-z0-9]+$/.test(i.key))||(d['exam.v1.current']&&!validTest(d['exam.v1.current'])))throw Error('백업 형식 오류');if(!confirm('현재 시험센터 기록을 교체할까요?'))return;const keys=['exam.v1.history','exam.v1.current',BANK,EDIT_KEY],old=Object.fromEntries(keys.map(k=>[k,ls.get(k,null)]));for(const k of keys)if(!ls.set(k,d[k]??(k===EDIT_KEY?{}:null))){for(const q of keys)ls.set(q,old[q]);throw Error('저장 실패: 이전 데이터 복구를 시도했습니다.')}rebuildStats();await init()}catch(e){alert(e.message)}}
+function downloadBackup(){const keys=['exam.v1.cfg','exam.v1.current','exam.v1.history','exam.v1.items',BANK,EDIT_KEY],data=Object.fromEntries(keys.map(k=>[k,ls.get(k,null)])),u=URL.createObjectURL(new Blob([JSON.stringify({version:2,lang:STUDY_LANG,data},null,2)],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='test-center-'+STUDY_LANG+'-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
+async function restoreBackup(){try{const f=$('restoreFile').files[0];if(!f)throw Error('파일을 선택하세요.');const j=JSON.parse(await f.text()),d=j.data;if((j.lang||'en')!==STUDY_LANG)throw Error('⚠️ 학습 언어가 일치하지 않습니다.');const validItem=i=>i&&typeof i.key==='string'&&Object.hasOwn(TYPE,i.type)&&typeof i.q==='string'&&typeof i.en==='string'&&(i.type!=='cloze'||i.span&&Number.isInteger(i.span.s)&&Number.isInteger(i.span.e)&&typeof i.span.text==='string'&&Number.isInteger(i.span.words)&&i.span.words>0&&i.span.words<500);const validTest=t=>t&&typeof t.id==='string'&&/^[a-z0-9]+$/i.test(t.id)&&Number.isFinite(t.at)&&Array.isArray(t.items)&&t.items.length&&t.items.every(i=>validItem(i)&&typeof i.ans==='string'&&(i.score==null||Number.isFinite(i.score)&&i.score>=0&&i.score<=1));if(j.version!==2||!d||!arr(d['exam.v1.history']).every(validTest)||!Array.isArray(d['exam.v1.history'])||!Array.isArray(d[BANK])||!d[BANK].every(i=>validItem(i)&&/^bank:[a-z0-9]+$/.test(i.key))||(d['exam.v1.current']&&!validTest(d['exam.v1.current'])))throw Error('백업 형식 오류');if(!confirm('현재 시험센터 기록을 교체할까요?'))return;const keys=['exam.v1.history','exam.v1.current',BANK,EDIT_KEY],old=Object.fromEntries(keys.map(k=>[k,ls.get(k,null)]));for(const k of keys)if(!ls.set(k,d[k]??(k===EDIT_KEY?{}:null))){for(const q of keys)ls.set(q,old[q]);throw Error('저장 실패: 이전 데이터 복구를 시도했습니다.')}rebuildStats();await init()}catch(e){alert(e.message)}}
 
 
-function sourceGuide24(expanded=false){return `<details class="source-guide24" ${expanded?"open":""}><summary>각 앱에서 어떤 자료를 가져오나요?</summary><p><b>문장 공방</b> — 핵심표현 보관함의 한·영 예문, 즐겨찾기 한·영 문장, 오답 로그의 교정문 또는 참고 답안. 한국어 번역이 없는 핵심표현 예문과 '(내가 만든 문장)'은 제외합니다. 표현 뜻이 별도로 저장되어 있지 않으면 표현 기억 문제는 만들지 않습니다.</p><p><b>Your Take</b> — 첨삭 결과의 핵심표현 기본·추가 예문, 연습문제, 오류 수정 문장, 한·영 연습 버전. 복습 제외 카드는 제외합니다. 한국어 표현 뜻이 있으면 표현 기억 문제도 생성합니다.</p><p><b>쉐도잉</b> — 즐겨찾기(★)한 3~30단어 문장만 수집합니다. 타이핑·퀴즈·음성 학습 완료 여부는 더 이상 수집 기준이 아닙니다. 즐겨찾기를 해제하고 자료를 다시 읽으면 신규 시험 후보에서 빠집니다. 기존 시험 기록은 유지합니다.</p><h3>자료별 출제 유형</h3><p>한 문장으로 받아쓰기와 한국어 번역이 있을 때 작문을 생성합니다. 빈칸은 문장 공방 및 Your Take의 명시된 핵심표현·패턴이 예문에서 확인될 때만 생성합니다. 쉐도잉 즐겨찾기, 일반 즐겨찾기·오답·첨삭 문장에는 빈칸을 생성하지 않습니다. 표현을 찾지 못하면 임의의 단어를 선택하지 않습니다. 표현과 한국어 뜻이 모두 있으면 표현 기억도 추가합니다. 오류 수정은 기존 유형을 유지합니다. 받아쓰기는 합성음성입니다.</p><p><b>상황 응용</b> — 새로운 상황은 설정 → 문제 은행에서 AI 출제 프롬프트를 복사하고 생성된 JSON을 등록합니다. 직접 등록 문제도 등록 시 지정한 유형으로 출제됩니다.</p><p>출제 후보 DB는 문장별로 묶어 영어·한국어 문장과 출처, 출제 유형을 표시합니다. 같은 문장과 같은 표현 그룹은 한 시험에서 중복 출제하지 않습니다. 자동 맞춤 출제에서는 복습 기한 전 문항을 제외하고, 출제 가능한 후보 중 과거 오답 및 약한 유형의 비중을 높입니다. 모든 앱의 자료는 날짜와 관계없이 수집합니다. 자료 수보다 출제 유형 수가 많을 수 있습니다.</p></details>`}
+function sourceGuide24(expanded=false){return `<details class="source-guide24" ${expanded?"open":""}><summary>각 앱에서 어떤 자료를 가져오나요?</summary><p><b>문장 공방</b> — 핵심표현 보관함의 한국어·외국어 예문, 즐겨찾기 한국어·외국어 문장, 오답 로그의 교정문 또는 참고 답안. 한국어 번역이 없는 핵심표현 예문과 '(내가 만든 문장)'은 제외합니다. 표현 뜻이 별도로 저장되어 있지 않으면 표현 기억 문제는 만들지 않습니다.</p><p><b>Your Take</b> — 첨삭 결과의 핵심표현 기본·추가 예문, 연습문제, 오류 수정 문장, 한국어·외국어 연습 버전. 복습 제외 카드는 제외합니다. 한국어 표현 뜻이 있으면 표현 기억 문제도 생성합니다.</p><p><b>쉐도잉</b> — 즐겨찾기(★)한 학습 언어별 적정 길이 문장만 수집합니다. 타이핑·퀴즈·음성 학습 완료 여부는 더 이상 수집 기준이 아닙니다. 즐겨찾기를 해제하고 자료를 다시 읽으면 신규 시험 후보에서 빠집니다. 기존 시험 기록은 유지합니다.</p><h3>자료별 출제 유형</h3><p>한 문장으로 받아쓰기와 한국어 번역이 있을 때 작문을 생성합니다. 빈칸은 문장 공방 및 Your Take의 명시된 핵심표현·패턴이 예문에서 확인될 때만 생성합니다. 쉐도잉 즐겨찾기, 일반 즐겨찾기·오답·첨삭 문장에는 빈칸을 생성하지 않습니다. 표현을 찾지 못하면 임의의 단어를 선택하지 않습니다. 표현과 한국어 뜻이 모두 있으면 표현 기억도 추가합니다. 오류 수정은 기존 유형을 유지합니다. 받아쓰기는 합성음성입니다.</p><p><b>상황 응용</b> — 새로운 상황은 설정 → 문제 은행에서 AI 출제 프롬프트를 복사하고 생성된 JSON을 등록합니다. 직접 등록 문제도 등록 시 지정한 유형으로 출제됩니다.</p><p>출제 후보 DB는 문장별로 묶어 외국어·한국어 문장과 출처, 출제 유형을 표시합니다. 같은 문장과 같은 표현 그룹은 한 시험에서 중복 출제하지 않습니다. 자동 맞춤 출제에서는 복습 기한 전 문항을 제외하고, 출제 가능한 후보 중 과거 오답 및 약한 유형의 비중을 높입니다. 모든 앱의 자료는 날짜와 관계없이 수집합니다. 자료 수보다 출제 유형 수가 많을 수 있습니다.</p></details>`}
 const EDIT_KEY='exam.v1.sentenceEdits';
 let candidateGroupsEdit=[];
-function editCandidate(k){const g=candidateGroupsEdit[k];if(!g)return;const f=g[0],en=f.studyEn||f.en,ko=g.find(i=>i.studyKo)?.studyKo||(hasKorean(f.q)?f.q:'');const el=$('editCandidate'+k);el.innerHTML=`<div class="edit-form"><label>영어 문장<textarea id="editEn${k}">${esc(en)}</textarea></label><label>한국어 문장<textarea id="editKo${k}">${esc(ko)}</textarea></label><p class="muted">시험센터에만 반영됩니다. 영어 정답 변경 시 새 문항으로 복습 주기가 시작될 수 있습니다.</p><div class="row"><button class="primary" onclick="saveCandidate(${k})">저장</button><button onclick="renderCandidates24()">취소</button><button onclick="resetCandidate(${k})">원본으로 복원</button></div></div>`;}
-function saveCandidate(k){const g=candidateGroupsEdit[k],en=tidy($('editEn'+k).value),ko=tidy($('editKo'+k).value);if(!en||en.length>2000||ko.length>2000)return alert('영어 문장을 입력하세요 (최대 2000자).');const edits=ls.get(EDIT_KEY,{})||{};for(const i of pool.filter(i=>sentenceIdentity(i)===sentenceIdentity(g[0])))edits[i.editId||sentenceIdentity(i)]={en,ko};if(!ls.set(EDIT_KEY,edits))return alert('저장하지 못했습니다.');pool=buildPool(shadowInfo.sents);renderCandidates24();}
+function editCandidate(k){const g=candidateGroupsEdit[k];if(!g)return;const f=g[0],en=f.studyEn||f.en,ko=g.find(i=>i.studyKo)?.studyKo||(hasKorean(f.q)?f.q:'');const el=$('editCandidate'+k);el.innerHTML=`<div class="edit-form"><label>외국어 문장<textarea id="editEn${k}">${esc(en)}</textarea></label><label>한국어 문장<textarea id="editKo${k}">${esc(ko)}</textarea></label><p class="muted">시험센터에만 반영됩니다. 정답 변경 시 새 문항으로 복습 주기가 시작될 수 있습니다.</p><div class="row"><button class="primary" onclick="saveCandidate(${k})">저장</button><button onclick="renderCandidates24()">취소</button><button onclick="resetCandidate(${k})">원본으로 복원</button></div></div>`;}
+function saveCandidate(k){const g=candidateGroupsEdit[k],en=tidy($('editEn'+k).value),ko=tidy($('editKo'+k).value);if(!en||en.length>2000||ko.length>2000)return alert('학습 언어 문장을 입력하세요 (최대 2000자).');const edits=ls.get(EDIT_KEY,{})||{};for(const i of pool.filter(i=>sentenceIdentity(i)===sentenceIdentity(g[0])))edits[i.editId||sentenceIdentity(i)]={en,ko};if(!ls.set(EDIT_KEY,edits))return alert('저장하지 못했습니다.');pool=buildPool(shadowInfo.sents);renderCandidates24();}
 function resetCandidate(k){const g=candidateGroupsEdit[k],edits=ls.get(EDIT_KEY,{})||{};for(const i of pool.filter(i=>sentenceIdentity(i)===sentenceIdentity(g[0])))delete edits[i.editId||sentenceIdentity(i)];if(!ls.set(EDIT_KEY,edits))return alert('저장하지 못했습니다.');pool=buildPool(shadowInfo.sents);renderCandidates24();}
 let candidatePageNo24=0;
-async function candidatePage(){shadowInfo=await loadShadow(shadowBase());pool=buildPool(shadowInfo.sents);candidatePageNo24=0;subpage('출제 후보 DB',`<div class="card"><div class="between"><h2>전체 출제 후보 ${new Set(pool.map(sentenceIdentity)).size}개 자료 · ${pool.length}개 유형</h2><button onclick="bankPage()">직접 등록 · AI 문제</button></div><p class="muted">영어·한국어 문장을 자료별로 표시합니다. 현재 시험 설정 필터에는 선택한 출제 범위도 적용됩니다.</p><div class="candidate-tools"><input id="candSearch24" type="text" placeholder="영어·한국어·핵심표현 검색" oninput="candidateReset24()"><select id="candSource24" onchange="candidateReset24()">${['전체','문장 공방','Your Take','쉐도잉','직접 등록','AI 문제'].map(x=>`<option>${x}</option>`).join('')}</select><select id="candType24" onchange="candidateReset24()"><option value="">전체 유형</option>${ACTIVE_TYPES.map(t=>`<option value="${t}">${TYPE[t]}</option>`).join('')}</select></div><div class="row" style="margin-top:8px"><label><input id="candSelected24" type="checkbox" onchange="candidateReset24()"> 현재 시험 설정에 해당하는 후보만</label></div><div id="candResults24"></div></div>`);if($('candResults24'))renderCandidates24()}
+async function candidatePage(){shadowInfo=await loadShadow(shadowBase());pool=buildPool(shadowInfo.sents);candidatePageNo24=0;subpage('출제 후보 DB',`<div class="card"><div class="between"><h2>전체 출제 후보 ${new Set(pool.map(sentenceIdentity)).size}개 자료 · ${pool.length}개 유형</h2><button onclick="bankPage()">직접 등록 · AI 문제</button></div><p class="muted">외국어·한국어 문장을 자료별로 표시합니다. 현재 시험 설정 필터에는 선택한 출제 범위도 적용됩니다.</p><div class="candidate-tools"><input id="candSearch24" type="text" placeholder="외국어·한국어·핵심표현 검색" oninput="candidateReset24()"><select id="candSource24" onchange="candidateReset24()">${['전체','문장 공방','Your Take','쉐도잉','직접 등록','AI 문제'].map(x=>`<option>${x}</option>`).join('')}</select><select id="candType24" onchange="candidateReset24()"><option value="">전체 유형</option>${ACTIVE_TYPES.map(t=>`<option value="${t}">${TYPE[t]}</option>`).join('')}</select></div><div class="row" style="margin-top:8px"><label><input id="candSelected24" type="checkbox" onchange="candidateReset24()"> 현재 시험 설정에 해당하는 후보만</label></div><div id="candResults24"></div></div>`);if($('candResults24'))renderCandidates24()}
 function candidateReset24(){candidatePageNo24=0;renderCandidates24()}
 function candidateMove24(n){candidatePageNo24+=n;renderCandidates24()}
 function renderCandidates24(){
@@ -800,6 +839,8 @@ function renderCandidates24(){
 }
 
 
+document.querySelector('.english-portal-link').href='/?lang='+STUDY_LANG;
+try{localStorage.setItem('studio.activeLang.v1',JSON.stringify(STUDY_LANG));}catch{}
 init();
 </script>
 </body>
