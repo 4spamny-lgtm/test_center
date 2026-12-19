@@ -866,5 +866,55 @@ init();
  });
  window.addEventListener('pageshow',()=>{remember(current);document.querySelectorAll('.studio-lang-select').forEach(el=>el.value=current);});
 })();
-</script></body>
+</script>
+<script>
+(()=>{
+ const SILENT='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQAAAAA=';
+ const API='https://texttospeech.googleapis.com/v1/text:synthesize?key=';
+ const get=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+ const on=()=>get('sw_gtts_on')==='1'&&!!get('sw_gtts_key');
+ const G={en:['en-US','en-US-Neural2-F'],ja:['ja-JP','ja-JP-Neural2-B'],es:['es-ES','es-ES-Neural2-A'],zh:['cmn-CN','cmn-CN-Wavenet-A']}[STUDY_LANG];
+ const voiceName=()=>get((STUDY_LANG==='en'?'':'lang:'+STUDY_LANG+':')+'sw_cvoice_'+LOCALE)||G[1];
+ const cache=new Map();let player=null,unlocked=false,turn=0;
+ async function synth(text,voice){
+  const call=async v=>{
+   const r=await fetch(API+encodeURIComponent(get('sw_gtts_key')),{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({input:{text},voice:v?{languageCode:G[0],name:v}:{languageCode:G[0]},audioConfig:{audioEncoding:'MP3',speakingRate:0.9}})
+   });
+   if(!r.ok)throw Error('HTTP '+r.status);
+   const d=await r.json();
+   if(!d.audioContent)throw Error('empty');
+   return 'data:audio/mp3;base64,'+d.audioContent;
+  };
+  try{return await call(voice)}catch(e){return call('')}
+ }
+ async function cloud(text,fallback){
+  const mine=++turn;
+  if(!player)player=new Audio();
+  try{speechSynthesis.cancel()}catch(e){}
+  try{player.pause()}catch(e){}
+  if(!unlocked){try{player.src=SILENT;const p=player.play();if(p&&p.catch)p.catch(()=>{});unlocked=true}catch(e){}}
+  const voice=voiceName(),id=voice+'|'+text;
+  try{
+   if(!cache.has(id))cache.set(id,await synth(text,voice));
+   if(mine!==turn)return;
+   player.src=cache.get(id);
+   await player.play();
+  }catch(e){if(mine===turn)fallback()}
+ }
+ const devicePlay=play,deviceStop=stopSpeak;
+ stopSpeak=function(){deviceStop();turn++;if(player)try{player.pause()}catch(e){}};
+ play=function(){
+  if(!on()||!cur)return devicePlay();
+  const it=cur.items[cur.pos];
+  if(cfg.plays&&it.plays>=cfg.plays)return alert('설정한 재생 횟수를 모두 사용했습니다.');
+  const text=CJK?it.en.replace(/\s+/g,''):it.en;
+  cloud(text,()=>{const u=new SpeechSynthesisUtterance(text);u.lang=LOCALE;u.rate=0.9;speechSynthesis.speak(u)});
+  it.plays=(it.plays||0)+1;saveCur();
+  const el=document.getElementById('plays');if(el)el.textContent='재생 '+it.plays+'회';
+ };
+})();
+</script>
+</body>
 </html>
