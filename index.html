@@ -917,10 +917,26 @@ init();
 })();
 </script>
 
-  <script>
-/* 공부하기: 새 문항 예습 + 오답 복습. 점수·복습 주기에는 기록하지 않는다 */
+<script>
+/* 공부하기: 새 문항 예습 · 예습 완료 · 오답 복습. 점수·복습 주기에는 기록하지 않는다 */
 (()=>{
- let tab='new',data={new:[],wrong:[]},list=[],pos=0,open=false,editCard=null;
+ let tab='new',data={new:[],done:[],wrong:[]},list=[],pos=0,open=false,editCard=null;
+
+ /* 삭제한 문장은 빼고, 예습 완료한 새 문장은 시험에서 먼저 뽑히게 한다 */
+ const EX_KEY='exam.v1.excluded',SD_KEY='exam.v1.studied';
+ const objGet=k=>{const x=ls.get(k,{});return x&&typeof x==='object'&&!Array.isArray(x)?x:{};};
+ const exKey=i=>i.editId||sentenceIdentity(i);
+ const oldBuildPool=buildPool;
+ buildPool=function(...a){
+  const ex=objGet(EX_KEY),sd=objGet(SD_KEY);
+  const items=oldBuildPool.apply(this,a).filter(i=>!Object.hasOwn(ex,exKey(i)));
+  if(Object.keys(sd).length){
+   const m=attempts();
+   for(const i of items)if(Object.hasOwn(sd,exKey(i))&&schedule(i,m).status==='new')i.w=(i.w||1)*10;
+  }
+  return items;
+ };
+ if(pool.length)pool=buildPool(shadowInfo.sents);
 
  function lastAnswers(){
   const m=new Map();
@@ -929,14 +945,14 @@ init();
   return m;
  }
  function build(){
-  const m=attempts(),last=lastAnswers(),groups=new Map();
+  const m=attempts(),last=lastAnswers(),sd=objGet(SD_KEY),groups=new Map();
   for(const i of pool){
    if(!ACTIVE_TYPES.includes(i.type))continue;
    const k=sentenceIdentity(i);
    if(!groups.has(k))groups.set(k,[]);
    groups.get(k).push(i);
   }
-  const out={new:[],wrong:[]};
+  const out={new:[],done:[],wrong:[]};
   for(const g of groups.values()){
    const st=g.map(i=>schedule(i,m).status),f=g[0];
    const sko=g.find(i=>i.studyKo)?.studyKo||'';
@@ -950,7 +966,7 @@ init();
     src:[...new Set(g.map(i=>i.src))].join(' · '),
     wrong:[],at:0
    };
-   if(st.every(s=>s==='new'))out.new.push(card);
+   if(st.every(s=>s==='new'))(g.some(i=>Object.hasOwn(sd,exKey(i)))?out.done:out.new).push(card);
    else if(st.includes('wrong')){
     g.forEach((i,k)=>{
      if(st[k]!=='wrong')return;
@@ -961,9 +977,9 @@ init();
     out.wrong.push(card);
    }
   }
-  out.wrong.sort((a,b)=>b.at-a.at);   /* 최근에 틀린 것부터 */
   return out;
  }
+ function mix(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
 
  /* 듣기: 문장 공방에 저장한 Google 목소리를 쓰고, 안 되면 기기 음성 */
  const SILENT='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQAAAAA=';
@@ -1003,7 +1019,8 @@ init();
  function render(){
   list=data[tab];pos=Math.max(0,Math.min(pos,list.length-1));
   const c=list[pos],editing=!!c&&editCard===c;
-  const tabs=`<div class="row" style="margin-bottom:12px">${[['new','새 문항 예습'],['wrong','오답 복습']].map(([k,l])=>`<button class="${tab===k?'primary':''}" onclick="studyTab('${k}')">${l} · ${data[k].length}</button>`).join('')}<button onclick="studyShuffle()" ${list.length>1?'':'disabled'}>🔀 섞기</button></div>`;
+  const tabs=`<div class="row" style="margin-bottom:12px">${[['new','새 문항'],['done','예습 완료'],['wrong','오답']].map(([k,l])=>`<button class="${tab===k?'primary':''}" onclick="studyTab('${k}')">${l} · ${data[k].length}</button>`).join('')}<button onclick="studyShuffle()" ${list.length>1?'':'disabled'} aria-label="섞기">🔀</button></div>`;
+  const empty={new:'예습할 새 문장이 없습니다.',done:'예습 완료로 표시한 문장이 없습니다. 시험에 출제된 문장은 이 목록에서 빠집니다.',wrong:'지금 틀린 상태인 문장이 없습니다.'}[tab];
   const answer=c?`<p class="q-en" style="margin:0"><b class="ans">${esc(c.en||'예시 답안이 없는 문제입니다.')}</b></p>
      ${c.expression?`<p class="muted">핵심표현: ${esc(c.expression)}</p>`:''}
      ${c.wrong.map(w=>`<p class="muted">${TYPE[w.type]}에서 틀림 · 내 답: ${w.ans?esc(w.ans):'(무응답)'}</p>`).join('')}`:'';
@@ -1011,9 +1028,11 @@ init();
      <label>${LANG_NAME} 문장<textarea id="studyEn">${esc(c.en)}</textarea></label>
      ${c.lockKo?'':`<label>한국어 문장<textarea id="studyKo">${esc(c.sko)}</textarea></label>`}
      <p class="muted">시험센터에만 반영됩니다. 정답을 바꾸면 그 문장의 복습 주기가 새로 시작됩니다.</p>
-     <div class="row"><button class="primary" onclick="studySaveEdit()">저장</button><button onclick="studyEdit(false)">취소</button></div></div>`:'';
+     <div class="row"><button class="primary" onclick="studySaveEdit()">저장</button><button onclick="studyEdit(false)">취소</button><button onclick="studyDelete()" style="margin-left:auto;color:var(--bad)">🗑 삭제</button></div></div>`:'';
+  const action=tab==='new'?'<button class="primary" style="width:100%;margin-top:6px" onclick="studyDone()">✅ 예습 완료 · 다음 시험에 먼저 출제</button>'
+   :tab==='done'?'<button style="width:100%;margin-top:6px" onclick="studyUndone()">↩ 다시 예습하기</button>':'';
   const body=!c
-   ?`<p class="muted">${tab==='new'?'아직 시험에 나오지 않은 문장이 없습니다.':'지금 틀린 상태인 문장이 없습니다.'}</p>`
+   ?`<p class="muted">${empty}</p>`
    :`<div class="between"><span><b>${pos+1} / ${list.length}</b> &nbsp;<span class="chip">${esc(c.src)}</span></span>
       <div class="row">${editing?'':'<button onclick="studyEdit(true)">✏️ 수정</button>'}${c.en?'<button onclick="studySpeak()">🔊 듣기</button>':''}</div></div>
      <div class="bar"><i style="width:${(pos+1)/list.length*100}%"></i></div>
@@ -1022,25 +1041,44 @@ init();
      ${editing?form:`<div onclick="studyReveal()" style="cursor:pointer;border:1px dashed #cbd5e0;border-radius:10px;padding:14px;min-height:64px">
       ${open?answer:`<p class="muted" style="margin:0;text-align:center">👆 눌러서 ${LANG_NAME} 문장 보기</p>`}
      </div>
-     <p class="muted" style="font-size:12px">${open?'상자를 누르면 다시 가려집니다. 가린 채로 한 번 더 말해 보세요.':'먼저 머릿속으로 말해 본 뒤 눌러서 확인하세요.'}</p>`}
-     <div class="between" style="margin-top:14px"><button onclick="studyMove(-1)" ${pos?'':'disabled'}>◀ 이전</button><button onclick="studyAgain()" ${list.length>1?'':'disabled'}>🔁 나중에 다시</button><button class="${open?'primary':''}" onclick="studyMove(1)" ${pos<list.length-1?'':'disabled'}>다음 ▶</button></div>`;
-  subpage('공부하기',`<div class="card">${tabs}${body}</div><p class="muted">여기서 본 것은 점수와 복습 주기에 기록되지 않습니다.</p>`);
+     <p class="muted" style="font-size:12px">${open?'상자를 누르면 다시 가려집니다. 가린 채로 한 번 더 말해 보세요.':'먼저 머릿속으로 말해 본 뒤 눌러서 확인하세요.'}</p>${action}`}
+     <div class="between" style="margin-top:14px"><button onclick="studyMove(-1)" ${pos?'':'disabled'}>◀ 이전</button><button onclick="studyAgain()" ${list.length>1?'':'disabled'}>🔁 나중에 다시</button><button onclick="studyMove(1)" ${pos<list.length-1?'':'disabled'}>다음 ▶</button></div>`;
+  const exN=new Set(Object.values(objGet(EX_KEY))).size;
+  subpage('공부하기',`<div class="card">${tabs}${body}</div><p class="muted">여기서 본 것은 점수와 복습 주기에 기록되지 않습니다.${exN?` · 삭제한 문장 ${exN}개 <button class="mini" onclick="studyRestore()">모두 되돌리기</button>`:''}</p>`);
  }
 
-   function mix(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+ const reset=()=>{open=false;editCard=null;};
  window.studyPage=async function(t){
   try{shadowInfo=await loadShadow(shadowBase());pool=buildPool(shadowInfo.sents);}catch(e){}
-    data=build();mix(data.new);mix(data.wrong);
-  tab=t||(data.new.length||!data.wrong.length?'new':'wrong');
-  pos=0;open=false;editCard=null;render();
+  data=build();mix(data.new);mix(data.done);mix(data.wrong);
+  tab=t||(data.new.length?'new':data.wrong.length?'wrong':data.done.length?'done':'new');
+  pos=0;reset();render();
  };
- window.studyTab=k=>{tab=k;pos=0;open=false;editCard=null;render();};
- window.studyMove=n=>{pos+=n;open=false;editCard=null;render();};
+ window.studyTab=k=>{tab=k;pos=0;reset();render();};
+ window.studyMove=n=>{pos+=n;reset();render();};
  window.studyReveal=()=>{open=!open;render();};
- window.studyAgain=()=>{if(list.length<2)return;list.push(list.splice(pos,1)[0]);open=false;editCard=null;render();};
+ window.studyAgain=()=>{if(list.length<2)return;list.push(list.splice(pos,1)[0]);reset();render();};
+ window.studyShuffle=()=>{mix(list);pos=0;reset();render();};
  window.studySpeak=()=>{const c=list[pos];if(c)speak(c.en);};
-   window.studyShuffle=()=>{for(let i=list.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[list[i],list[j]]=[list[j],list[i]];}pos=0;open=false;editCard=null;render();};
  window.studyEdit=on=>{editCard=on?list[pos]:null;render();};
+
+ /* 예습 완료 표시 / 되돌리기 */
+ function mark(c,on){
+  const sd=objGet(SD_KEY),now=Date.now();
+  for(const i of pool)if(sentenceIdentity(i)===c.sid){if(on)sd[exKey(i)]=now;else delete sd[exKey(i)];}
+  return ls.set(SD_KEY,sd);
+ }
+ window.studyDone=()=>{
+  const c=list[pos];if(!c||tab!=='new')return;
+  if(!mark(c,true))return alert('저장하지 못했습니다.');
+  list.splice(pos,1);data.done.push(c);reset();render();
+ };
+ window.studyUndone=()=>{
+  const c=list[pos];if(!c||tab!=='done')return;
+  if(!mark(c,false))return alert('저장하지 못했습니다.');
+  list.splice(pos,1);data.new.push(c);reset();render();
+ };
+
  window.studySaveEdit=()=>{
   const c=list[pos];if(!c)return;
   const en=tidy($('studyEn').value),ko=c.lockKo?c.sko:tidy($('studyKo').value);
@@ -1053,6 +1091,19 @@ init();
   if(!c.lockKo){c.sko=ko;c.ko=ko;}
   editCard=null;open=true;render();
  };
+ window.studyDelete=()=>{
+  const c=list[pos];if(!c)return;
+  if(!confirm('이 문장을 시험센터에서 삭제할까요?\n\n앞으로 시험과 공부하기에 나오지 않습니다. 원래 앱의 문장과 지난 시험 기록은 그대로 남습니다.'))return;
+  const ex=objGet(EX_KEY);
+  for(const i of pool)if(sentenceIdentity(i)===c.sid)ex[exKey(i)]=c.en||c.ko||'';
+  if(!ls.set(EX_KEY,ex))return alert('저장하지 못했습니다.');
+  pool=buildPool(shadowInfo.sents);
+  list.splice(pos,1);reset();render();
+ };
+ window.studyRestore=()=>{
+  if(!confirm('삭제한 문장을 모두 되돌릴까요?'))return;
+  ls.del(EX_KEY);studyPage(tab);
+ };
 
  /* 홈의 "시험 시작" 버튼 아래에 공부하기 버튼을 넣는다 */
  const oldHome=home;
@@ -1064,7 +1115,7 @@ init();
     const d=build(),b=document.createElement('button');
     b.type='button';b.className='start21';
     b.textContent=`📖 시험 전에 공부하기 · 새 문항 ${d.new.length} · 오답 ${d.wrong.length}`;
-    b.disabled=!(d.new.length+d.wrong.length);
+    b.disabled=!(d.new.length+d.done.length+d.wrong.length);
     b.onclick=()=>studyPage();
     s.after(b);
    }
@@ -1073,8 +1124,6 @@ init();
  };
  if($('start21'))home();
 })();
-</script>
-  
-  
+</script>  
 </body>
 </html>
