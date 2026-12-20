@@ -1003,7 +1003,7 @@ init();
  function render(){
   list=data[tab];pos=Math.max(0,Math.min(pos,list.length-1));
   const c=list[pos],editing=!!c&&editCard===c;
-  const tabs=`<div class="row" style="margin-bottom:12px">${[['new','새 문항 예습'],['wrong','오답 복습']].map(([k,l])=>`<button class="${tab===k?'primary':''}" onclick="studyTab('${k}')">${l} · ${data[k].length}</button>`).join('')}</div>`;
+  const tabs=`<div class="row" style="margin-bottom:12px">${[['new','새 문항 예습'],['wrong','오답 복습']].map(([k,l])=>`<button class="${tab===k?'primary':''}" onclick="studyTab('${k}')">${l} · ${data[k].length}</button>`).join('')}<button onclick="studyShuffle()" ${list.length>1?'':'disabled'}>🔀 섞기</button></div>`;
   const answer=c?`<p class="q-en" style="margin:0"><b class="ans">${esc(c.en||'예시 답안이 없는 문제입니다.')}</b></p>
      ${c.expression?`<p class="muted">핵심표현: ${esc(c.expression)}</p>`:''}
      ${c.wrong.map(w=>`<p class="muted">${TYPE[w.type]}에서 틀림 · 내 답: ${w.ans?esc(w.ans):'(무응답)'}</p>`).join('')}`:'';
@@ -1027,9 +1027,10 @@ init();
   subpage('공부하기',`<div class="card">${tabs}${body}</div><p class="muted">여기서 본 것은 점수와 복습 주기에 기록되지 않습니다.</p>`);
  }
 
+   function mix(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
  window.studyPage=async function(t){
   try{shadowInfo=await loadShadow(shadowBase());pool=buildPool(shadowInfo.sents);}catch(e){}
-  data=build();
+    data=build();mix(data.new);mix(data.wrong);
   tab=t||(data.new.length||!data.wrong.length?'new':'wrong');
   pos=0;open=false;editCard=null;render();
  };
@@ -1038,6 +1039,7 @@ init();
  window.studyReveal=()=>{open=!open;render();};
  window.studyAgain=()=>{if(list.length<2)return;list.push(list.splice(pos,1)[0]);open=false;editCard=null;render();};
  window.studySpeak=()=>{const c=list[pos];if(c)speak(c.en);};
+   window.studyShuffle=()=>{for(let i=list.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[list[i],list[j]]=[list[j],list[i]];}pos=0;open=false;editCard=null;render();};
  window.studyEdit=on=>{editCard=on?list[pos]:null;render();};
  window.studySaveEdit=()=>{
   const c=list[pos];if(!c)return;
