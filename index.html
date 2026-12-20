@@ -917,10 +917,11 @@ init();
 })();
 </script>
 
-<script>
+  <script>
 /* 공부하기: 새 문항 예습 + 오답 복습. 점수·복습 주기에는 기록하지 않는다 */
 (()=>{
- let tab='new',data={new:[],wrong:[]},list=[],pos=0,open=false;
+ let tab='new',data={new:[],wrong:[]},list=[],pos=0,open=false,editCard=null;
+
  function lastAnswers(){
   const m=new Map();
   for(const t of history_().slice().sort((a,b)=>a.at-b.at))
@@ -938,8 +939,11 @@ init();
   const out={new:[],wrong:[]};
   for(const g of groups.values()){
    const st=g.map(i=>schedule(i,m).status),f=g[0];
+   const sko=g.find(i=>i.studyKo)?.studyKo||'';
    const card={
-    ko:g.find(i=>i.studyKo)?.studyKo||(f.kind==='fix'?'':f.q)||'',
+    sid:sentenceIdentity(f),sko,
+    lockKo:f.kind==='fix'||['transfer','recall'].includes(f.type),
+    ko:sko||(f.kind==='fix'?'':f.q)||'',
     en:f.studyEn||f.en||'',
     fixFrom:f.kind==='fix'?f.q:'',
     expression:g.find(i=>i.expression)?.expression||'',
@@ -960,7 +964,9 @@ init();
   out.wrong.sort((a,b)=>b.at-a.at);   /* 최근에 틀린 것부터 */
   return out;
  }
-  const SILENT='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQAAAAA=';
+
+ /* 듣기: 문장 공방에 저장한 Google 목소리를 쓰고, 안 되면 기기 음성 */
+ const SILENT='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQAAAAA=';
  const gGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
  const G={en:['en-US','en-US-Neural2-F'],ja:['ja-JP','ja-JP-Neural2-B'],es:['es-ES','es-ES-Neural2-A'],zh:['cmn-CN','cmn-CN-Wavenet-A']}[STUDY_LANG];
  const cache=new Map();let player=null,unlocked=false,turn=0;
@@ -993,37 +999,58 @@ init();
    player.src=cache.get(id);await player.play();
   }catch(e){if(mine===turn)deviceSpeak(text);}
  }
-   function render(){
+
+ function render(){
   list=data[tab];pos=Math.max(0,Math.min(pos,list.length-1));
-  const c=list[pos];
+  const c=list[pos],editing=!!c&&editCard===c;
   const tabs=`<div class="row" style="margin-bottom:12px">${[['new','새 문항 예습'],['wrong','오답 복습']].map(([k,l])=>`<button class="${tab===k?'primary':''}" onclick="studyTab('${k}')">${l} · ${data[k].length}</button>`).join('')}</div>`;
   const answer=c?`<p class="q-en" style="margin:0"><b class="ans">${esc(c.en||'예시 답안이 없는 문제입니다.')}</b></p>
      ${c.expression?`<p class="muted">핵심표현: ${esc(c.expression)}</p>`:''}
      ${c.wrong.map(w=>`<p class="muted">${TYPE[w.type]}에서 틀림 · 내 답: ${w.ans?esc(w.ans):'(무응답)'}</p>`).join('')}`:'';
+  const form=c?`<div class="edit-form">
+     <label>${LANG_NAME} 문장<textarea id="studyEn">${esc(c.en)}</textarea></label>
+     ${c.lockKo?'':`<label>한국어 문장<textarea id="studyKo">${esc(c.sko)}</textarea></label>`}
+     <p class="muted">시험센터에만 반영됩니다. 정답을 바꾸면 그 문장의 복습 주기가 새로 시작됩니다.</p>
+     <div class="row"><button class="primary" onclick="studySaveEdit()">저장</button><button onclick="studyEdit(false)">취소</button></div></div>`:'';
   const body=!c
    ?`<p class="muted">${tab==='new'?'아직 시험에 나오지 않은 문장이 없습니다.':'지금 틀린 상태인 문장이 없습니다.'}</p>`
-   :`<div class="between"><span><b>${pos+1} / ${list.length}</b> &nbsp;<span class="chip">${esc(c.src)}</span></span>${hasTTS&&c.en?'<button onclick="studySpeak()">🔊 듣기</button>':''}</div>
+   :`<div class="between"><span><b>${pos+1} / ${list.length}</b> &nbsp;<span class="chip">${esc(c.src)}</span></span>
+      <div class="row">${editing?'':'<button onclick="studyEdit(true)">✏️ 수정</button>'}${c.en?'<button onclick="studySpeak()">🔊 듣기</button>':''}</div></div>
      <div class="bar"><i style="width:${(pos+1)/list.length*100}%"></i></div>
      ${c.fixFrom?`<div class="q-label">고칠 문장</div><p class="q-en">${esc(c.fixFrom)}</p>`:''}
      ${c.ko?`<p class="q-ko">${esc(c.ko)}</p>`:c.fixFrom?'':'<p class="muted">한국어 번역이 없는 문장입니다. 먼저 듣고 따라 해 보세요.</p>'}
-     <div onclick="studyReveal()" style="cursor:pointer;border:1px dashed #cbd5e0;border-radius:10px;padding:14px;min-height:64px">
+     ${editing?form:`<div onclick="studyReveal()" style="cursor:pointer;border:1px dashed #cbd5e0;border-radius:10px;padding:14px;min-height:64px">
       ${open?answer:`<p class="muted" style="margin:0;text-align:center">👆 눌러서 ${LANG_NAME} 문장 보기</p>`}
      </div>
-     <p class="muted" style="font-size:12px">${open?'상자를 누르면 다시 가려집니다. 가린 채로 한 번 더 말해 보세요.':'먼저 머릿속으로 말해 본 뒤 눌러서 확인하세요.'}</p>
+     <p class="muted" style="font-size:12px">${open?'상자를 누르면 다시 가려집니다. 가린 채로 한 번 더 말해 보세요.':'먼저 머릿속으로 말해 본 뒤 눌러서 확인하세요.'}</p>`}
      <div class="between" style="margin-top:14px"><button onclick="studyMove(-1)" ${pos?'':'disabled'}>◀ 이전</button><button onclick="studyAgain()" ${list.length>1?'':'disabled'}>🔁 나중에 다시</button><button class="${open?'primary':''}" onclick="studyMove(1)" ${pos<list.length-1?'':'disabled'}>다음 ▶</button></div>`;
   subpage('공부하기',`<div class="card">${tabs}${body}</div><p class="muted">여기서 본 것은 점수와 복습 주기에 기록되지 않습니다.</p>`);
  }
+
  window.studyPage=async function(t){
   try{shadowInfo=await loadShadow(shadowBase());pool=buildPool(shadowInfo.sents);}catch(e){}
   data=build();
   tab=t||(data.new.length||!data.wrong.length?'new':'wrong');
-  pos=0;open=false;render();
+  pos=0;open=false;editCard=null;render();
  };
- window.studyTab=k=>{tab=k;pos=0;open=false;render();};
- window.studyMove=n=>{pos+=n;open=false;render();};
+ window.studyTab=k=>{tab=k;pos=0;open=false;editCard=null;render();};
+ window.studyMove=n=>{pos+=n;open=false;editCard=null;render();};
  window.studyReveal=()=>{open=!open;render();};
- window.studyAgain=()=>{if(list.length<2)return;list.push(list.splice(pos,1)[0]);open=false;render();};
+ window.studyAgain=()=>{if(list.length<2)return;list.push(list.splice(pos,1)[0]);open=false;editCard=null;render();};
  window.studySpeak=()=>{const c=list[pos];if(c)speak(c.en);};
+ window.studyEdit=on=>{editCard=on?list[pos]:null;render();};
+ window.studySaveEdit=()=>{
+  const c=list[pos];if(!c)return;
+  const en=tidy($('studyEn').value),ko=c.lockKo?c.sko:tidy($('studyKo').value);
+  if(!en||en.length>2000||ko.length>2000)return alert('문장을 입력하세요 (최대 2000자).');
+  const edits=ls.get(EDIT_KEY,{})||{};
+  for(const i of pool)if(sentenceIdentity(i)===c.sid)edits[i.editId||sentenceIdentity(i)]={en,ko};
+  if(!ls.set(EDIT_KEY,edits))return alert('저장하지 못했습니다.');
+  pool=buildPool(shadowInfo.sents);
+  c.en=en;c.sid='s:'+normText(en);
+  if(!c.lockKo){c.sko=ko;c.ko=ko;}
+  editCard=null;open=true;render();
+ };
 
  /* 홈의 "시험 시작" 버튼 아래에 공부하기 버튼을 넣는다 */
  const oldHome=home;
@@ -1044,7 +1071,8 @@ init();
  };
  if($('start21'))home();
 })();
-</script>  
+</script>
+  
   
 </body>
 </html>
